@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculator Ganteng</title>
+<!--
+  UI reference: shadcn/ui (github.com/shadcn-ui/ui, MIT, 129k+ stars)
+  Design tokens below follow shadcn/ui's "zinc" theme: neutral surfaces,
+  1px borders, 0.75rem radius, subtle ring on focus.
+  Mascot "Kalku" is an original inline SVG drawn for this project.
+-->
+<style>
+  :root {
+    /* pink & white theme (always light) */
+    --background: #ffe4f0;
+    --card: #ffffff;
+    --foreground: #4a1d3a;
+    --muted: #fff0f6;
+    --muted-foreground: #a0577f;
+    --border: #fbcfe3;
+    --accent: #ec4899;
+    --accent-foreground: #ffffff;
+    --destructive: #e11d48;
+    --ring: #f472b6;
+    --radius: 0.75rem;
+    --mascot-body: #ffffff;
+    --mascot-line: #f472b6;
+    --mascot-pink: #ffa8cf;
+    --mascot-glow: #ffc2e2;
+    --screen: #6b2152;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.5);
+    box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -12px rgba(0,0,0,.18);
+    padding: 20px;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+    letter-spacing: -0.01em;
+    margin-bottom: 8px;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .mascot { width: 110px; height: 110px; flex: none; overflow: visible; cursor: pointer; }
+
+  /* speech bubble */
+  .bubble {
+    position: relative;
+    flex: 1;
+    background: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.35;
+    min-height: 44px;
+  }
+  .bubble::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    background: var(--muted);
+    border-left: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    transform: translateY(-50%) rotate(45deg);
+  }
+  .bubble.pop { animation: pop .25s ease-out; }
+  .bubble.angry { border-color: var(--destructive); }
+  .bubble.angry::before { border-color: var(--destructive); }
+  @keyframes pop { 0% { transform: scale(.9); } 70% { transform: scale(1.04); } 100% { transform: scale(1); } }
+
+  .display {
+    background: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    text-align: right;
+    overflow: hidden;
+  }
+  .expr {
+    font-size: 14px;
+    color: var(--muted-foreground);
+    min-height: 1.4em;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  .result {
+    font-size: 36px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  button {
+    height: 56px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 18px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background .15s, transform .08s;
+  }
+  button:hover { background: var(--muted); }
+  button:active { transform: scale(.96); }
+  button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button.op { background: var(--muted); }
+  button.op:hover { background: var(--border); }
+  button.danger { color: var(--destructive); }
+  button.eq { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
+  button.eq:hover { filter: brightness(1.08); background: var(--accent); }
+  button.wide { grid-column: span 2; }
+  .hint {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    text-align: center;
+  }
+
+  /* ---------- iPhone-style frame (393×852, scaled to fit the window by JS) ---------- */
+  .phone-wrap { position: relative; }
+  .phone {
+    position: absolute;
+    top: 0; left: 0;
+    width: 393px;
+    height: 852px;
+    padding: 12px;
+    border-radius: 62px;
+    transform-origin: top left;
+    background: linear-gradient(145deg, #ffd6e9 0%, #f5a9cb 40%, #ffe4f0 70%, #f0a0c4 100%);
+    box-shadow:
+      0 0 0 1.5px #e38ab4,
+      inset 0 0 0 2px rgba(255,255,255,.7),
+      inset 0 0 0 7px #2a1220,
+      0 40px 70px -25px rgba(150, 30, 90, .45);
+  }
+  .side-btn {
+    position: absolute;
+    width: 4px;
+    background: linear-gradient(90deg, #e38ab4, #f7bcd6);
+    border-radius: 2px;
+  }
+  .side-btn.action { left: -4px; top: 120px; height: 32px; }
+  .side-btn.vol-up { left: -4px; top: 178px; height: 62px; }
+  .side-btn.vol-down { left: -4px; top: 254px; height: 62px; }
+  .side-btn.power { right: -4px; top: 210px; height: 98px; }
+  .phone-screen {
+    position: relative;
+    height: 100%;
+    border-radius: 50px;
+    background: var(--card);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .island {
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 124px;
+    height: 36px;
+    border-radius: 20px;
+    background: #0b0b0b;
+    z-index: 2;
+  }
+  .island::after { /* camera lens */
+    content: "";
+    position: absolute;
+    right: 14px; top: 50%;
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    background: radial-gradient(circle at 35% 35%, #3b3b5c, #111 60%);
+  }
+  .statusbar {
+    flex: none;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 30px 0 42px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .status-icons { display: flex; align-items: center; gap: 6px; }
+  .status-icons svg { display: block; fill: var(--foreground); }
+  .home-bar {
+    flex: none;
+    width: 134px;
+    height: 5px;
+    margin: 10px auto 9px;
+    border-radius: 3px;
+    background: var(--foreground);
+    opacity: .85;
+  }
+  .phone .card {
+    flex: 1;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 6px 18px 0;
+  }
+  .phone .display { margin-top: auto; padding: 18px 18px 12px; } /* push display + keypad to the bottom, like the iPhone app */
+  .phone .expr { font-size: 18px; }
+  .phone .result { font-size: 58px; font-weight: 500; line-height: 1.15; }
+  .expr, .result { overflow-y: hidden; scrollbar-width: none; }
+  .phone .keys { gap: 10px; }
+  .phone button { height: 64px; font-size: 22px; border-radius: 20px; }
+
+  /* On an actual phone, drop the drawn frame and use the whole screen. */
+  @media (max-width: 500px) {
+    body { padding: 0; }
+    .phone-wrap { width: 100% !important; height: 100dvh !important; }
+    .phone { position: static; width: 100%; height: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; transform: none !important; }
+    .phone-screen { border-radius: 0; }
+    .side-btn, .island, .statusbar, .home-bar { display: none; }
+    .phone .card { padding: 16px; }
+  }
+
+  /* ---------- mascot moods ---------- */
+  .part { display: none; }
+  .mascot[data-mood="idle"]  .m-idle,
+  .mascot[data-mood="happy"] .m-happy,
+  .mascot[data-mood="angry"] .m-angry,
+  .mascot[data-mood="smug"]  .m-smug,
+  .mascot[data-mood="shock"] .m-shock,
+  .mascot[data-mood="bored"] .m-bored { display: inline; }
+
+  .screen { fill: var(--screen); transition: fill .2s; }
+  .mascot[data-mood="angry"] .screen { fill: #9f1239; }
+  .mascot[data-mood="angry"] .face-glow { stroke: #ff9b9b; }
+  .mascot[data-mood="angry"] .face-fill { fill: #ff9b9b; }
+
+  .glow-stroke { stroke: var(--mascot-glow); fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .glow-fill { fill: var(--mascot-glow); }
+
+  .blink { transform-box: fill-box; transform-origin: center; animation: blink 4s infinite; }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+
+  .tail { transform-box: fill-box; transform-origin: 0% 100%; animation: wag 1.6s ease-in-out infinite; }
+  .mascot[data-mood="angry"] .tail { animation-duration: .35s; }
+  .mascot[data-mood="bored"] .tail { animation: none; }
+  @keyframes wag { 0%,100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+
+  .body-wrap { transform-box: view-box; transform-origin: 60px 112px; }
+  .mascot[data-mood="happy"] .body-wrap { animation: bounce .5s 2; }
+  .mascot[data-mood="angry"] .body-wrap { animation: shake .3s 4; }
+  .mascot[data-mood="shock"] .body-wrap { animation: jump .35s; }
+  .mascot[data-mood="smug"]  .body-wrap { transform: rotate(-7deg); transition: transform .3s; }
+  .mascot[data-mood="bored"] .body-wrap { transform: rotate(5deg) translateY(3px); transition: transform .6s; }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-10px); } }
+  @keyframes shake { 0%,100% { transform: translateX(0) rotate(0); } 25% { transform: translateX(-4px) rotate(-3deg); } 75% { transform: translateX(4px) rotate(3deg); } }
+  @keyframes jump { 0%,100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-12px) scale(1.05, .95); } }
+
+  .vein { animation: throb .5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes throb { 50% { transform: scale(1.25); } }
+  .sparkle { animation: twinkle .8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes twinkle { 50% { transform: scale(.5) rotate(45deg); opacity: .5; } }
+  .zzz { animation: float 2s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-4px); opacity: .6; } }
+</style>
+</head>
+<body>
+<div class="phone-wrap" id="phoneWrap">
+ <div class="phone" id="phone">
+  <span class="side-btn action"></span>
+  <span class="side-btn vol-up"></span>
+  <span class="side-btn vol-down"></span>
+  <span class="side-btn power"></span>
+  <div class="phone-screen">
+   <div class="island"></div>
+   <div class="statusbar">
+     <span id="clock">9:41</span>
+     <span class="status-icons" aria-hidden="true">
+       <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+       <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.3 2.5l1.2-1.3A10.8 10.8 0 0 0 8 .4 10.8 10.8 0 0 0 .5 3.4l1.2 1.3A9 9 0 0 1 8 2.2Zm0 3.6c1.4 0 2.7.5 3.7 1.4l1.2-1.3A7.3 7.3 0 0 0 8 4a7.3 7.3 0 0 0-4.9 1.9l1.2 1.3c1-.9 2.3-1.4 3.7-1.4Zm0 3.5c-.6 0-1.2.2-1.6.6L8 11.6l1.6-1.7c-.4-.4-1-.6-1.6-.6Z"/></svg>
+       <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2"/><rect x="24.5" y="4.5" width="1.6" height="4" rx=".8" opacity=".4"/></svg>
+     </span>
+   </div>
+  <main class="card">
+    <h1>Calculator Ganteng</h1>
+    <div class="header">
+      <!-- Kalku: a cute, sassy calculator-cat -->
+      <svg class="mascot" id="mascot" data-mood="idle" viewBox="0 0 120 120" aria-hidden="true">
+        <g class="body-wrap">
+          <!-- tail -->
+          <path d="M98 100 Q118 94 112 74 Q108 64 101 70" class="tail" stroke="var(--mascot-line)" stroke-width="12" fill="none" stroke-linecap="round"/>"M98 100 Q118 94 112 74 Q108 64 101 70" stroke="var(--mascot-body)" stroke-width="8" fill="none" stroke-linecap="round"/>
+          <!-- ears -->
+          <path d="M26 38 L32 10 L52 28 Z" fill="var(--mascot-body)" stroke="var(--mascot-line)" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M94 38 L88 10 L68 28 Z" fill="var(--mascot-body)" stroke="var(--mascot-line)" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M31 30 L34 17 L44 27 Z" fill="var(--mascot-pink)"/>
+          <path d="M89 30 L86 17 L76 27 Z" fill="var(--mascot-pink)"/>
+          <!-- body -->
+          <rect x="18" y="24" width="84" height="88" rx="22" fill="var(--mascot-body)" stroke="var(--mascot-line)" stroke-width="2"/>
+          <!-- bow -->
+          <g>
+            <path d="M84 22 L72 13 L73 31 Z" fill="#ff6fa5" stroke="#e0457f" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M84 22 L96 13 L95 31 Z" fill="#ff6fa5" stroke="#e0457f" stroke-width="1.5" stroke-linejoin="round"/>
+            <circle cx="84" cy="22" r="4" fill="#ff4d8d"/>
+          </g>
+          <!-- whiskers -->
+          <g stroke="var(--mascot-line)" stroke-width="1.5" stroke-linecap="round">
+            <path d="M20 58 L8 55"/><path d="M20 63 L8 64"/>
+            <path d="M100 58 L112 55"/><path d="M100 63 L112 64"/>
+          </g>
+          <!-- screen face -->
+          <rect class="screen" x="30" y="36" width="60" height="38" rx="10"/>
+
+          <!-- EYES -->
+          <g class="part m-idle">
+            <ellipse class="blink face-fill glow-fill" cx="48" cy="54" rx="4.5" ry="5.5"/>
+            <ellipse class="blink face-fill glow-fill" cx="72" cy="54" rx="4.5" ry="5.5"/>
+            <circle cx="49.5" cy="52" r="1.4" fill="#fff"/><circle cx="73.5" cy="52" r="1.4" fill="#fff"/>
+            <!-- lashes -->
+            <path class="glow-stroke" style="stroke-width:2" d="M43 50 L41 48 M77 50 L79 48"/>
+          </g>
+          <g class="part m-happy">
+            <path class="glow-stroke" d="M43 56 Q48 48 53 56"/>
+            <path class="glow-stroke" d="M67 56 Q72 48 77 56"/>
+          </g>
+          <g class="part m-angry">
+            <path class="glow-stroke face-glow" d="M41 43 L54 48"/>
+            <path class="glow-stroke face-glow" d="M79 43 L66 48"/>
+            <path class="face-fill glow-fill" d="M43 50 L53 53 L53 55 A5 4.5 0 0 1 43 55 Z"/>
+            <path class="face-fill glow-fill" d="M77 50 L67 53 L67 55 A5 4.5 0 0 0 77 55 Z"/>
+          </g>
+          <g class="part m-smug">
+            <path class="glow-stroke" d="M42 46 L54 47"/>
+            <path class="glow-stroke" d="M66 44 Q72 39 78 43"/>
+            <path class="glow-stroke" d="M42 52 L54 52"/>
+            <path class="glow-stroke" d="M66 52 L78 52"/>
+            <path class="glow-fill" d="M43 52 A5 4.5 0 0 0 53 52 Z"/>
+            <path class="glow-fill" d="M67 52 A5 4.5 0 0 0 77 52 Z"/>
+          </g>
+          <g class="part m-shock">
+            <path class="glow-stroke" d="M42 44 Q48 40 54 44"/>
+            <path class="glow-stroke" d="M66 44 Q72 40 78 44"/>
+            <circle class="glow-stroke" cx="48" cy="53" r="5.5" style="stroke-width:2.5"/>
+            <circle class="glow-stroke" cx="72" cy="53" r="5.5" style="stroke-width:2.5"/>
+            <circle class="glow-fill" cx="48" cy="53" r="1.8"/>
+            <circle class="glow-fill" cx="72" cy="53" r="1.8"/>
+          </g>
+          <g class="part m-bored">
+            <path class="glow-stroke" d="M43 54 L53 54"/>
+            <path class="glow-stroke" d="M67 54 L77 54"/>
+            <path class="glow-stroke" style="stroke-width:2" d="M43 50 Q48 48 53 50 M67 50 Q72 48 77 50"/>
+          </g>
+
+          <!-- MOUTHS -->
+          <path class="part m-idle glow-stroke" style="stroke-width:2.5" d="M54 64 Q57 67 60 64 Q63 67 66 64"/>
+          <path class="part m-happy" d="M52 62 Q60 73 68 62 Z" fill="var(--mascot-pink)" stroke="var(--mascot-glow)" stroke-width="2" stroke-linejoin="round"/>
+          <g class="part m-angry">
+            <path class="glow-stroke face-glow" d="M53 68 Q60 61 67 68"/>
+            <path d="M56 65.5 L57.5 68.5 L59 65" fill="#fff"/>
+          </g>
+          <g class="part m-smug">
+            <path class="glow-stroke" style="stroke-width:2.5" d="M53 64 Q61 67 67 61"/>
+            <path d="M57 65 Q59.5 72 62 65.5" fill="var(--mascot-pink)"/>
+          </g>
+          <ellipse class="part m-shock glow-stroke" style="stroke-width:2.5" cx="60" cy="66" rx="3.5" ry="4.5"/>
+          <path class="part m-bored glow-stroke" style="stroke-width:2.5" d="M55 66 L65 66"/>
+
+          <!-- cheeks -->
+          <ellipse cx="25" cy="68" rx="5" ry="3.5" fill="var(--mascot-pink)" opacity=".75"/>
+          <ellipse cx="95" cy="68" rx="5" ry="3.5" fill="var(--mascot-pink)" opacity=".75"/>
+          <g class="part m-angry" fill="#ef4444" opacity=".55">
+            <ellipse cx="25" cy="68" rx="7" ry="4.5"/>
+            <ellipse cx="95" cy="68" rx="7" ry="4.5"/>
+          </g>
+
+          <!-- belly buttons -->
+          <g fill="#fff" stroke="var(--mascot-line)" stroke-width="1.5">
+            <rect x="35" y="82" width="12" height="9" rx="3"/>
+            <rect x="54" y="82" width="12" height="9" rx="3"/>
+            <rect x="73" y="82" width="12" height="9" rx="3" fill="#ec4899" stroke="#be185d"/>
+            <rect x="35" y="96" width="12" height="9" rx="3"/>
+            <rect x="54" y="96" width="12" height="9" rx="3"/>
+            <rect x="73" y="96" width="12" height="9" rx="3"/>
+          </g>
+        </g>
+
+        <!-- EXTRAS (outside body so they don't wobble with it) -->
+        <g class="part m-angry">
+          <path class="vein" d="M8 14 Q14 20 8 26 M20 14 Q14 20 20 26 M8 14 Q14 20 20 14 M8 26 Q14 20 20 26" stroke="#ef4444" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        </g>
+        <g class="part m-happy" fill="#facc15">
+          <path class="sparkle" d="M10 22 L11.6 27.4 L17 29 L11.6 30.6 L10 36 L8.4 30.6 L3 29 L8.4 27.4 Z"/>
+          <path class="sparkle" style="animation-delay:.3s" d="M112 34 L113.2 38 L117 39 L113.2 40 L112 44 L110.8 40 L107 39 L110.8 38 Z"/>
+        </g>
+        <path class="part m-shock" d="M108 30 Q102 40 108 44 Q114 40 108 30 Z" fill="#7dd3fc"/>
+        <g class="part m-smug" fill="var(--mascot-pink)" font-size="11" font-weight="700" font-family="system-ui">
+          <text x="2" y="20">hmph</text>
+        </g>
+        <g class="part m-bored zzz" fill="var(--muted-foreground)" font-weight="700" font-family="system-ui">
+          <text x="104" y="22" font-size="12">z</text>
+          <text x="110" y="12" font-size="9">z</text>
+        </g>
+      </svg>
+
+      <p class="bubble" id="bubble">Hai~ aku Kalku 🐱🎀 Mau ngitung apa? Jangan yang aneh-aneh ya!</p>
+    </div>
+
+    <div class="display">
+      <div class="expr" id="expr"></div>
+      <div class="result" id="result">0</div>
+    </div>
+
+    <div class="keys">
+      <button class="danger" data-action="clear">AC</button>
+      <button class="op" data-action="back">⌫</button>
+      <button class="op" data-value="%">%</button>
+      <button class="op" data-value="/">÷</button>
+
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+      <button class="op" data-value="*">×</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+      <button class="op" data-value="-">−</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+      <button class="op" data-value="+">+</button>
+
+      <button class="wide" data-value="0">0</button>
+      <button data-value=".">.</button>
+      <button class="eq" data-action="equals">=</button>
+    </div>
+    <p class="hint">Bisa pakai keyboard: angka, + − * /, Enter, Backspace, Esc · Klik Kalku buat colek 👉</p>
+  </main>
+   <div class="home-bar"></div>
+  </div>
+ </div>
+</div>
+
+<script>
+  const exprEl = document.getElementById('expr');
+  const resultEl = document.getElementById('result');
+  const bubble = document.getElementById('bubble');
+  const mascot = document.getElementById('mascot');
+
+  const SYMBOL = { '*': '×', '/': '÷', '-': '−' };
+  const OPS = '+-*/';
+  let expr = '';
+  let justEvaluated = false;
+  let angerLevel = 0;
+  let moodTimer, boredTimer;
+
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  const LINES = {
+    happy: [
+      'Nihh hasilnya~ bilang makasih dong 😚',
+      'Gampang kok, aku kan pinter 💅',
+      'Tadaa~ ✨ kamu mah apa atuh tanpa aku',
+      'Udah ya, jangan bilang siapa-siapa aku baik 😤💕',
+    ],
+    smug: [
+      'Yahh bocil~ gituan doang gatau? 🙄',
+      'Hah? Serius nanya ini?? TK juga bisa kali 😏',
+      'Ya ampun… pake jari aja bisa kok, dek 🤭',
+      'Ihh malu-maluin, kalkulator mahal dipake buat ini 💅',
+      'Mama kamu tau gak kamu gak bisa ini? 😏',
+    ],
+    sameNumber: [
+      'Ya itu-itu aja lah hasilnya, bego 🙄',
+      'Kamu ngetik angka doang terus pencet = ?? HAH 😑',
+    ],
+    angryTyping: [
+      ['Ihh panjang bangett 😤', 'Eh eh, mau ngapain sih panjang gitu?! 😠'],
+      ['UDAHAN DONG! Aku capek ngeliatnya 💢', 'Ihh nyebelin! Ini soal apa skripsi?! 😤'],
+      ['AAAAA STOPPP!! Kepalaku panas 🔥💢', 'Aku ngambek nih ya! Panjang banget sumpah 😾'],
+    ],
+    angryResult: [
+      'Nih hasilnya! Lain kali jangan sepanjang itu ya, hmph! 😤',
+      'Huft… udah aku itungin. Jangan ulangin lagi! 💢',
+      'Capek tau gak?! Nih, puas?? 😾',
+    ],
+    div0: ['HEH! Gak bisa dibagi nol, mau ngerusak aku ya?! 🙀', 'Dibagi nol?? Kamu sakit ya?? 😱'],
+    syntax: ['Hmm? Rumusnya belum lengkap tuh, dasar ceroboh 🤨', 'Ini maksudnya apa sih… yang bener dong 😑'],
+    poke: ['Ih apaan sih colek-colek 😳', 'Jangan pegang-pegang! …yaudah sekali lagi boleh 👉👈', 'Hmph! Fokus ngitung sana 😤', 'Nyaa~ 😽'],
+    bored: ['Woy… jadi ngitung gak sih? 😪', 'Aku dianggurin… 🥱', 'Zzz… bangunin kalo ada soal ya'],
+    clear: ['Bersih lagi~ ayo soal baru 🐾', 'Udah aku hapus. Jangan aneh-aneh lagi ya 😌'],
+  };
+
+  // ---- mascot ----
+  function setMood(mood, text, holdMs = 4500) {
+    mascot.dataset.mood = 'idle';
+    void mascot.getBoundingClientRect(); // restart animations
+    mascot.dataset.mood = mood;
+    if (text) say(text, mood === 'angry');
+    clearTimeout(moodTimer);
+    if (holdMs) moodTimer = setTimeout(() => { mascot.dataset.mood = 'idle'; bubble.classList.remove('angry'); }, holdMs);
+    resetBored();
+  }
+
+  function say(text, angry = false) {
+    bubble.textContent = text;
+    bubble.classList.toggle('angry', angry);
+    bubble.classList.remove('pop');
+    void bubble.offsetWidth;
+    bubble.classList.add('pop');
+  }
+
+  function resetBored() {
+    clearTimeout(boredTimer);
+    boredTimer = setTimeout(() => setMood('bored', pick(LINES.bored), 0), 25000);
+  }
+
+  // ---- detection ----
+  function countOps(s) {
+    return (s.replace(/^-/, '').match(/[+\-*/]/g) || []).length;
+  }
+
+  function lengthLevel(s) {
+    const ops = countOps(s);
+    if (s.length >= 45 || ops >= 12) return 3;
+    if (s.length >= 32 || ops >= 8) return 2;
+    if (s.length >= 20 || ops >= 5) return 1;
+    return 0;
+  }
+
+  function isTrivial(s) {
+    const m = s.match(/^(\d+(?:\.\d+)?)([+\-*/])(\d+(?:\.\d+)?)$/);
+    if (!m) return false;
+    const a = parseFloat(m[1]), op = m[2], b = parseFloat(m[3]);
+    const smallInts = Number.isInteger(a) && Number.isInteger(b) && a <= 10 && b <= 10;
+    const identity = ((op === '+' || op === '-') && b === 0) || ((op === '*' || op === '/') && b === 1) || (op === '*' && (a === 0 || b === 0));
+    const tens = (op === '*' || op === '+') && [a, b].every(n => n % 10 === 0 && n <= 1000);
+    return (smallInts && op !== '/') || identity || tens || (op === '/' && a === b && a !== 0);
+  }
+
+  // ---- calculator ----
+  function render() {
+    exprEl.textContent = pretty(expr);
+    if (!justEvaluated) resultEl.textContent = preview() ?? (expr ? resultEl.textContent : '0');
+  }
+
+  const pretty = s => s.replace(/[*/-]/g, c => SYMBOL[c]);
+
+  function preview() {
+    try {
+      const v = evaluate(expr);
+      return Number.isFinite(v) ? format(v) : null;
+    } catch { return null; }
+  }
+
+  function format(n) {
+    return parseFloat(n.toPrecision(12)).toLocaleString('id-ID', { maximumFractionDigits: 10 });
+  }
+
+  // Small recursive-descent parser: no eval().
+  function evaluate(src) {
+    const tokens = src.match(/\d*\.?\d+|\d+\.|[+\-*/%]/g) || [];
+    let i = 0;
+    const peek = () => tokens[i];
+    const next = () => tokens[i++];
+
+    function factor() {
+      let t = next();
+      if (t === '-') return -factor();
+      if (t === '+') return factor();
+      if (t === undefined || OPS.includes(t) || t === '%') throw new Error('syntax');
+      let v = parseFloat(t);
+      while (peek() === '%') { next(); v /= 100; }
+      return v;
+    }
+    function term() {
+      let v = factor();
+      while (peek() === '*' || peek() === '/') {
+        const op = next();
+        const r = factor();
+        if (op === '/' && r === 0) throw new Error('div0');
+        v = op === '*' ? v * r : v / r;
+      }
+      return v;
+    }
+    function expression() {
+      let v = term();
+      while (peek() === '+' || peek() === '-') {
+        v = next() === '+' ? v + term() : v - term();
+      }
+      return v;
+    }
+    const v = expression();
+    if (i !== tokens.length) throw new Error('syntax');
+    return v;
+  }
+
+  function checkLength() {
+    const lvl = lengthLevel(expr);
+    if (lvl > angerLevel) setMood('angry', pick(LINES.angryTyping[lvl - 1]), 0);
+    else if (lvl === 0 && angerLevel > 0) setMood('idle', 'Nah gitu dong, pendekin 😌', 2500);
+    angerLevel = lvl;
+  }
+
+  function input(v) {
+    const last = expr.slice(-1);
+    if (justEvaluated) {
+      // continue from result if an operator is pressed, otherwise start fresh
+      expr = OPS.includes(v) || v === '%' ? expr : '';
+      justEvaluated = false;
+      angerLevel = 0;
+    }
+    if (OPS.includes(v) && OPS.includes(last) && !(v === '-' && last !== '-')) {
+      expr = expr.slice(0, -1);
+    }
+    if (v === '.') {
+      const currentNum = expr.split(/[+\-*/%]/).pop();
+      if (currentNum.includes('.')) return;
+      if (currentNum === '') v = '0.';
+    }
+    expr += v;
+    render();
+    checkLength();
+    resetBored();
+  }
+
+  function equals() {
+    if (!expr) { setMood('smug', 'Kosong kok dipencet = … kamu ngelamun ya? 🙄'); return; }
+    try {
+      const v = evaluate(expr);
+      if (!Number.isFinite(v)) throw new Error('nan');
+      const src = expr;
+      exprEl.textContent = pretty(src) + ' =';
+      resultEl.textContent = format(v);
+      expr = String(parseFloat(v.toPrecision(12)));
+      justEvaluated = true;
+
+      const kind = angerLevel > 0 ? 'long'
+        : /^-?\d+(\.\d+)?$/.test(src) ? 'sameNumber'
+        : isTrivial(src) ? 'trivial'
+        : 'normal';
+      angerLevel = 0;
+      calcEvent(kind);
+    } catch (e) {
+      calcEvent(e.message === 'div0' ? 'div0' : 'syntax');
+    }
+  }
+
+  const CANNED = {
+    long: ['angry', 'angryResult'], sameNumber: ['smug', 'sameNumber'], trivial: ['smug', 'smug'],
+    normal: ['happy', 'happy'], div0: ['shock', 'div0'], syntax: ['shock', 'syntax'],
+  };
+  function calcEvent(kind) {
+    const [mood, lines] = CANNED[kind];
+    setMood(mood, pick(LINES[lines]));
+  }
+
+  function clearAll() {
+    expr = '';
+    justEvaluated = false;
+    angerLevel = 0;
+    resultEl.textContent = '0';
+    render();
+    setMood('idle', pick(LINES.clear), 0);
+  }
+
+  function back() {
+    if (justEvaluated) { clearAll(); return; }
+    expr = expr.slice(0, -1);
+    if (!expr) resultEl.textContent = '0';
+    render();
+    checkLength();
+    resetBored();
+  }
+
+  document.querySelector('.keys').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.value) input(b.dataset.value);
+    else if (b.dataset.action === 'equals') equals();
+    else if (b.dataset.action === 'clear') clearAll();
+    else if (b.dataset.action === 'back') back();
+  });
+
+  mascot.addEventListener('click', () => {
+    setMood(pick(['shock', 'smug', 'happy']), pick(LINES.poke), 2500);
+  });
+
+  document.addEventListener('keydown', e => {
+    const k = e.key;
+    if (/^[0-9.+\-*/%]$/.test(k)) input(k);
+    else if (k === 'Enter' || k === '=') { e.preventDefault(); equals(); }
+    else if (k === 'Backspace') back();
+    else if (k === 'Escape') clearAll();
+  });
+
+  resetBored();
+
+  // ---- phone frame: live clock + scale the 393×852 phone to fit the window ----
+  const clockEl = document.getElementById('clock');
+  function tick() {
+    const now = new Date();
+    clockEl.textContent = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+  tick();
+  setInterval(tick, 10000);
+
+  const phoneWrap = document.getElementById('phoneWrap');
+  const phone = document.getElementById('phone');
+  function fitPhone() {
+    if (innerWidth <= 500) { phone.style.transform = ''; phoneWrap.style.width = phoneWrap.style.height = ''; return; }
+    const s = Math.min(1, (innerHeight - 32) / 852, (innerWidth - 32) / 393);
+    phone.style.transform = `scale(${s})`;
+    phoneWrap.style.width = `${393 * s}px`;
+    phoneWrap.style.height = `${852 * s}px`;
+  }
+  fitPhone();
+  addEventListener('resize', fitPhone);
+
+  // Clean up any API key saved by the old chat panel.
+  try { localStorage.removeItem('kalku-api-key'); localStorage.removeItem('kalku-openai-model'); } catch {}
+</script>
+</body>
+</html>
