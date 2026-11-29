@@ -2,13 +2,18 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Calculator Ganteng</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<title>Kalku</title>
 <!--
   UI reference: shadcn/ui (github.com/shadcn-ui/ui, MIT, 129k+ stars)
   Design tokens below follow shadcn/ui's "zinc" theme: neutral surfaces,
   1px borders, 0.75rem radius, subtle ring on focus.
   Mascot "Kalku" is an original inline SVG drawn for this project.
+  Sound effects are synthesized live with the Web Audio API (no audio files).
 -->
 <style>
   :root {
@@ -24,25 +29,36 @@
     --destructive: #e11d48;
     --ring: #f472b6;
     --radius: 0.75rem;
-    --mascot-body: #ffffff;
-    --mascot-line: #f472b6;
-    --mascot-pink: #ffa8cf;
-    --mascot-glow: #ffc2e2;
-    --screen: #6b2152;
+    --line: #3b2a26;      /* mascot eyes & mouth lines */
+    --fur: #f4cf98;
+    --fur-dark: #e9bb7e;
+    --tabby: #e0a45e;
+    --cream: #fff3e2;
     color-scheme: light;
   }
-  * { box-sizing: border-box; margin: 0; }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    touch-action: manipulation;          /* no double-tap zoom */
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body { overscroll-behavior: none; }
   body {
     min-height: 100vh;
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* long numbers can't stretch the page */
     place-items: center;
     padding: 16px;
     background: var(--background);
     color: var(--foreground);
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   .card {
     width: 100%;
+    min-width: 0;
     max-width: 380px;
     background: var(--card);
     border: 1px solid var(--border);
@@ -50,25 +66,44 @@
     box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -12px rgba(0,0,0,.18);
     padding: 20px;
   }
+  .titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-bottom: -18px; /* sound button floats in the corner, no title */
+    position: relative;
+    z-index: 1;
+  }
   h1 {
     font-size: 15px;
     font-weight: 600;
     color: var(--muted-foreground);
     letter-spacing: -0.01em;
-    margin-bottom: 8px;
+  }
+  .titlebar .sound {
+    height: 30px;
+    width: 30px;
+    padding: 0;
+    border-radius: 999px;
+    font-size: 15px;
+    line-height: 1;
+    background: var(--muted);
   }
   .header {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 16px;
+    gap: 12px;
+    margin-bottom: 12px;
+    min-width: 0;
   }
-  .mascot { width: 110px; height: 110px; flex: none; overflow: visible; cursor: pointer; }
+  .mascot { width: 130px; height: 130px; flex: none; overflow: visible; cursor: pointer; }
 
   /* speech bubble */
   .bubble {
     position: relative;
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     background: var(--muted);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -95,6 +130,7 @@
   @keyframes pop { 0% { transform: scale(.9); } 70% { transform: scale(1.04); } 100% { transform: scale(1); } }
 
   .display {
+    min-width: 0;
     background: var(--muted);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -103,6 +139,8 @@
     text-align: right;
     overflow: hidden;
   }
+  .display.nudge { animation: nudge .25s; }
+  @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   .expr {
     font-size: 14px;
     color: var(--muted-foreground);
@@ -116,7 +154,11 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow-x: auto;
+    letter-spacing: -0.02em;
   }
+  .expr, .result { overflow-y: hidden; scrollbar-width: none; }
+  .expr::-webkit-scrollbar, .result::-webkit-scrollbar { display: none; }
+
   .keys {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -134,14 +176,13 @@
     cursor: pointer;
     transition: background .15s, transform .08s;
   }
-  button:hover { background: var(--muted); }
-  button:active { transform: scale(.96); }
+  @media (hover: hover) { button:hover { background: var(--muted); } button.op:hover { background: var(--border); } }
+  button:active, button.pressed { transform: scale(.94); background: var(--border); }
   button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   button.op { background: var(--muted); }
-  button.op:hover { background: var(--border); }
   button.danger { color: var(--destructive); }
   button.eq { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
-  button.eq:hover { filter: brightness(1.08); background: var(--accent); }
+  button.eq:hover, button.eq.pressed, button.eq:active { background: var(--accent); filter: brightness(1.1); }
   button.wide { grid-column: span 2; }
   .hint {
     margin-top: 12px;
@@ -149,6 +190,7 @@
     color: var(--muted-foreground);
     text-align: center;
   }
+  @media (pointer: coarse) { .hint { display: none; } }
 
   /* ---------- iPhone-style frame (393×852, scaled to fit the window by JS) ---------- */
   .phone-wrap { position: relative; }
@@ -238,64 +280,108 @@
     box-shadow: none;
     padding: 6px 18px 0;
   }
-  .phone .display { margin-top: auto; padding: 18px 18px 12px; } /* push display + keypad to the bottom, like the iPhone app */
-  .phone .expr { font-size: 18px; }
-  .phone .result { font-size: 58px; font-weight: 500; line-height: 1.15; }
-  .expr, .result { overflow-y: hidden; scrollbar-width: none; }
+  .phone .display { margin-top: auto; padding: 16px 18px 10px; } /* push display + keypad to the bottom, like the iPhone app */
+  .phone .expr { font-size: 20px; }
+  .phone .result { font-size: 60px; font-weight: 400; line-height: 1.15; }
   .phone .keys { gap: 10px; }
-  .phone button { height: 64px; font-size: 22px; border-radius: 20px; }
+  .phone .keys button { height: 64px; font-size: 24px; border-radius: 20px; }
 
   /* On an actual phone, drop the drawn frame and use the whole screen. */
   @media (max-width: 500px) {
-    body { padding: 0; }
+    body { padding: 0; place-items: stretch; }
     .phone-wrap { width: 100% !important; height: 100dvh !important; }
     .phone { position: static; width: 100%; height: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; transform: none !important; }
     .phone-screen { border-radius: 0; }
     .side-btn, .island, .statusbar, .home-bar { display: none; }
-    .phone .card { padding: 16px; }
+    .mascot { width: 165px; height: 165px; }
+    .header { margin-top: 4px; }
+    .phone .card {
+      padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    }
+    .phone .keys button { height: auto; aspect-ratio: 1 / .86; max-height: 76px; min-height: 52px; }
+    .phone .keys button.wide { aspect-ratio: auto; }
   }
 
   /* ---------- mascot moods ---------- */
   .part { display: none; }
-  .mascot[data-mood="idle"]  .m-idle,
-  .mascot[data-mood="happy"] .m-happy,
-  .mascot[data-mood="angry"] .m-angry,
-  .mascot[data-mood="smug"]  .m-smug,
-  .mascot[data-mood="shock"] .m-shock,
-  .mascot[data-mood="bored"] .m-bored { display: inline; }
+  .mascot[data-mood="idle"]     .m-idle,
+  .mascot[data-mood="happy"]    .m-happy,
+  .mascot[data-mood="love"]     .m-love,
+  .mascot[data-mood="smug"]     .m-smug,
+  .mascot[data-mood="shock"]    .m-shock,
+  .mascot[data-mood="bored"]    .m-bored,
+  .mascot[data-mood="shy"]      .m-shy,
+  .mascot[data-mood="pout"]     .m-pout,
+  .mascot[data-mood="angry"]    .m-angry,
+  .mascot[data-mood="rage"]     .m-rage,
+  .mascot[data-mood="confused"] .m-confused { display: inline; }
 
-  .screen { fill: var(--screen); transition: fill .2s; }
-  .mascot[data-mood="angry"] .screen { fill: #9f1239; }
-  .mascot[data-mood="angry"] .face-glow { stroke: #ff9b9b; }
-  .mascot[data-mood="angry"] .face-fill { fill: #ff9b9b; }
-
-  .glow-stroke { stroke: var(--mascot-glow); fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .glow-fill { fill: var(--mascot-glow); }
+  .ln  { fill: none; stroke: var(--line); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .ln2 { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .mouth-fill { fill: #7a3b45; }
+  .blush { fill: #f39ab0; opacity: .55; transition: opacity .3s; }
+  .mascot[data-mood="shy"] .blush,
+  .mascot[data-mood="love"] .blush,
+  .mascot[data-mood="pout"] .blush { opacity: .9; }
 
   .blink { transform-box: fill-box; transform-origin: center; animation: blink 4s infinite; }
-  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
+
+  .ear { transform-box: fill-box; transition: transform .3s; }
+  .ear-l { transform-origin: 80% 100%; }
+  .ear-r { transform-origin: 20% 100%; animation: twitch 6s infinite; }
+  @keyframes twitch { 0%, 88%, 100% { transform: rotate(0); } 91% { transform: rotate(12deg); } 94% { transform: rotate(-5deg); } }
+  .mascot[data-mood="angry"] .ear-l, .mascot[data-mood="rage"] .ear-l,
+  .mascot[data-mood="bored"] .ear-l, .mascot[data-mood="shy"] .ear-l { transform: rotate(-22deg); }
+  .mascot[data-mood="angry"] .ear-r, .mascot[data-mood="rage"] .ear-r,
+  .mascot[data-mood="bored"] .ear-r, .mascot[data-mood="shy"] .ear-r { animation: none; transform: rotate(22deg); }
 
   .tail { transform-box: fill-box; transform-origin: 0% 100%; animation: wag 1.6s ease-in-out infinite; }
-  .mascot[data-mood="angry"] .tail { animation-duration: .35s; }
+  .mascot[data-mood="happy"] .tail, .mascot[data-mood="love"] .tail { animation-duration: .6s; }
+  .mascot[data-mood="angry"] .tail, .mascot[data-mood="rage"] .tail { animation-duration: .25s; }
   .mascot[data-mood="bored"] .tail { animation: none; }
   @keyframes wag { 0%,100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
 
-  .body-wrap { transform-box: view-box; transform-origin: 60px 112px; }
-  .mascot[data-mood="happy"] .body-wrap { animation: bounce .5s 2; }
-  .mascot[data-mood="angry"] .body-wrap { animation: shake .3s 4; }
-  .mascot[data-mood="shock"] .body-wrap { animation: jump .35s; }
-  .mascot[data-mood="smug"]  .body-wrap { transform: rotate(-7deg); transition: transform .3s; }
-  .mascot[data-mood="bored"] .body-wrap { transform: rotate(5deg) translateY(3px); transition: transform .6s; }
-  @keyframes bounce { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-10px); } }
+  .body-wrap { transform-box: view-box; transform-origin: 60px 116px; animation: breathe 3s ease-in-out infinite; }
+  .mascot[data-mood="happy"] .body-wrap    { animation: bounce .45s 3; }
+  .mascot[data-mood="love"] .body-wrap     { animation: sway 1.2s ease-in-out infinite; }
+  .mascot[data-mood="pout"] .body-wrap     { animation: puff .9s ease-in-out infinite; }
+  .mascot[data-mood="angry"] .body-wrap    { animation: shake .3s 5; }
+  .mascot[data-mood="rage"] .body-wrap     { animation: shake .16s 14; }
+  .mascot[data-mood="shock"] .body-wrap    { animation: jump .35s; }
+  .mascot[data-mood="smug"] .body-wrap     { animation: none; transform: rotate(-7deg); transition: transform .3s; }
+  .mascot[data-mood="bored"] .body-wrap    { animation: none; transform: rotate(6deg) translateY(3px); transition: transform .6s; }
+  .mascot[data-mood="shy"] .body-wrap      { animation: shywiggle 1.4s ease-in-out infinite; }
+  .mascot[data-mood="confused"] .body-wrap { animation: tilt 1.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: translateY(1px) scale(1.012, .988); } }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-10px) scale(.97, 1.03); } }
+  @keyframes sway { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+  @keyframes puff { 50% { transform: scale(1.035, .975); } }
   @keyframes shake { 0%,100% { transform: translateX(0) rotate(0); } 25% { transform: translateX(-4px) rotate(-3deg); } 75% { transform: translateX(4px) rotate(3deg); } }
   @keyframes jump { 0%,100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-12px) scale(1.05, .95); } }
+  @keyframes shywiggle { 0%,100% { transform: rotate(-5deg) translateY(1px); } 50% { transform: rotate(-1deg) translateY(0); } }
+  @keyframes tilt { 0%,100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
 
-  .vein { animation: throb .5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .fx { transform-box: fill-box; transform-origin: center; }
+  .vein    { animation: throb .5s ease-in-out infinite; }
+  .sparkle { animation: twinkle .8s ease-in-out infinite; }
+  .zzz     { animation: float 2s ease-in-out infinite; }
+  .heart   { animation: rise 1.6s ease-in infinite; }
+  .heartbeat { animation: beat .6s ease-in-out infinite; }
+  .steam   { animation: steam .9s ease-out infinite; }
+  .swirl   { animation: spin 1.1s linear infinite; }
+  .snot    { animation: inflate 2.4s ease-in-out infinite; transform-origin: 0% 0%; }
+  .drop    { animation: drip 1.2s ease-in infinite; }
   @keyframes throb { 50% { transform: scale(1.25); } }
-  .sparkle { animation: twinkle .8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   @keyframes twinkle { 50% { transform: scale(.5) rotate(45deg); opacity: .5; } }
-  .zzz { animation: float 2s ease-in-out infinite; }
   @keyframes float { 50% { transform: translateY(-4px); opacity: .6; } }
+  @keyframes rise { 0% { transform: translateY(4px) scale(.6); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-14px) scale(1); opacity: 0; } }
+  @keyframes beat { 50% { transform: scale(1.15); } }
+  @keyframes steam { 0% { transform: translateY(2px) scale(.6); opacity: 0; } 40% { opacity: .9; } 100% { transform: translateY(-8px) scale(1.2); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes inflate { 0%,100% { transform: scale(.4); } 60% { transform: scale(1); } }
+  @keyframes drip { 0% { transform: translateY(-2px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(5px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mascot * { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -316,134 +402,228 @@
      </span>
    </div>
   <main class="card">
-    <h1>Calculator Ganteng</h1>
+    <div class="titlebar">
+      <button class="sound" id="soundBtn" aria-label="Suara on/off">🔊</button>
+    </div>
     <div class="header">
-      <!-- Kalku: a cute, sassy calculator-cat -->
+      <!-- Kalku: a chubby math cat, flat hand-drawn style -->
       <svg class="mascot" id="mascot" data-mood="idle" viewBox="0 0 120 120" aria-hidden="true">
-        <g class="body-wrap">
-          <!-- tail -->
-          <path d="M98 100 Q118 94 112 74 Q108 64 101 70" class="tail" stroke="var(--mascot-line)" stroke-width="12" fill="none" stroke-linecap="round"/>"M98 100 Q118 94 112 74 Q108 64 101 70" stroke="var(--mascot-body)" stroke-width="8" fill="none" stroke-linecap="round"/>
-          <!-- ears -->
-          <path d="M26 38 L32 10 L52 28 Z" fill="var(--mascot-body)" stroke="var(--mascot-line)" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M94 38 L88 10 L68 28 Z" fill="var(--mascot-body)" stroke="var(--mascot-line)" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M31 30 L34 17 L44 27 Z" fill="var(--mascot-pink)"/>
-          <path d="M89 30 L86 17 L76 27 Z" fill="var(--mascot-pink)"/>
-          <!-- body -->
-          <rect x="18" y="24" width="84" height="88" rx="22" fill="var(--mascot-body)" stroke="var(--mascot-line)" stroke-width="2"/>
-          <!-- bow -->
-          <g>
-            <path d="M84 22 L72 13 L73 31 Z" fill="#ff6fa5" stroke="#e0457f" stroke-width="1.5" stroke-linejoin="round"/>
-            <path d="M84 22 L96 13 L95 31 Z" fill="#ff6fa5" stroke="#e0457f" stroke-width="1.5" stroke-linejoin="round"/>
-            <circle cx="84" cy="22" r="4" fill="#ff4d8d"/>
-          </g>
-          <!-- whiskers -->
-          <g stroke="var(--mascot-line)" stroke-width="1.5" stroke-linecap="round">
-            <path d="M20 58 L8 55"/><path d="M20 63 L8 64"/>
-            <path d="M100 58 L112 55"/><path d="M100 63 L112 64"/>
-          </g>
-          <!-- screen face -->
-          <rect class="screen" x="30" y="36" width="60" height="38" rx="10"/>
+        <defs>
+          <!-- hand-drawn look: slightly wobbly edges + paper grain -->
+          <filter id="paper" x="-8%" y="-8%" width="116%" height="116%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="4" result="warp"/>
+            <feDisplacementMap in="SourceGraphic" in2="warp" scale="1.8" xChannelSelector="R" yChannelSelector="G" result="wobbly"/>
+            <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="1" seed="9" result="grain"/>
+            <feColorMatrix in="grain" type="matrix" values="0 0 0 0 .35  0 0 0 0 .22  0 0 0 0 .18  .9 0 0 0 -.4" result="grainA"/>
+            <feComposite in="grainA" in2="wobbly" operator="in" result="grainIn"/>
+            <feMerge><feMergeNode in="wobbly"/><feMergeNode in="grainIn"/></feMerge>
+          </filter>
+        </defs>
 
-          <!-- EYES -->
-          <g class="part m-idle">
-            <ellipse class="blink face-fill glow-fill" cx="48" cy="54" rx="4.5" ry="5.5"/>
-            <ellipse class="blink face-fill glow-fill" cx="72" cy="54" rx="4.5" ry="5.5"/>
-            <circle cx="49.5" cy="52" r="1.4" fill="#fff"/><circle cx="73.5" cy="52" r="1.4" fill="#fff"/>
-            <!-- lashes -->
-            <path class="glow-stroke" style="stroke-width:2" d="M43 50 L41 48 M77 50 L79 48"/>
+        <ellipse cx="60" cy="117" rx="28" ry="2.6" fill="#7a3b45" opacity=".08"/>
+
+        <g class="body-wrap" filter="url(#paper)">
+          <!-- tail curled like an integral sign ∫ -->
+          <g class="tail">
+            <path d="M78 110 C90 114 95 106 94 96 C93 84 95 70 104 70 C108 70 109.5 74 107 76.5" stroke="var(--fur)" stroke-width="7" fill="none" stroke-linecap="round"/>
+            <path d="M97.5 74 C99 71.5 101.5 70 104 70 C108 70 109.5 74 107 76.5" stroke="var(--tabby)" stroke-width="7" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- pencil tucked behind the ear -->
+          <g transform="translate(100 34) rotate(28)">
+            <rect x="-3" y="-17" width="6" height="22" rx="1" fill="#f6c64f"/>
+            <rect x="-3" y="-21" width="6" height="5" rx="1.5" fill="#f4a0b6"/>
+            <rect x="-3" y="-16.5" width="6" height="1.8" fill="#cfc6bb"/>
+            <path d="M-3 5 L3 5 L0 11 Z" fill="#f6dcb0"/>
+            <path d="M-1.1 9 L1.1 9 L0 11 Z" fill="#4a3a35"/>
+          </g>
+          <!-- chubby body -->
+          <ellipse cx="48" cy="114" rx="7" ry="3.8" fill="var(--fur-dark)"/>
+          <ellipse cx="72" cy="114" rx="7" ry="3.8" fill="var(--fur-dark)"/>
+          <path d="M38 113 C34 97 42 86 60 86 C78 86 86 97 82 113 Q60 118 38 113 Z" fill="var(--fur)"/>
+          <ellipse cx="60" cy="105" rx="13" ry="8.5" fill="var(--cream)"/>
+          <!-- bandana with math print -->
+          <path d="M36 84 Q60 94 84 84 L82 91.5 Q70 95 60 102 Q50 95 38 91.5 Z" fill="#e2709a"/>
+          <g fill="#fff" font-size="6" font-weight="700" font-family="'Chalkboard SE','Comic Sans MS',sans-serif" text-anchor="middle" opacity=".9">
+            <text x="45" y="93.5">+</text><text x="60" y="98">÷</text><text x="75" y="93.5">×</text>
+          </g>
+          <!-- ears -->
+          <g class="ear ear-l">
+            <path d="M27 46 C23 32 24 19 29 13 C36 15 45 22 52 29 Z" fill="var(--fur)"/>
+            <path d="M30.5 38 C28.5 29 29.5 22 31.5 19 C36 21 41 25 45 29 Z" fill="#f5b3ae"/>
+          </g>
+          <g class="ear ear-r">
+            <path d="M93 46 C97 32 96 19 91 13 C84 15 75 22 68 29 Z" fill="var(--fur)"/>
+            <path d="M89.5 38 C91.5 29 90.5 22 88.5 19 C84 21 79 25 75 29 Z" fill="#f5b3ae"/>
+          </g>
+          <!-- head -->
+          <ellipse cx="60" cy="89" rx="22" ry="3.5" fill="#7a3b45" opacity=".08"/>
+          <path d="M20 60 C20 36 36 26 60 26 C84 26 100 36 100 60 C100 80 84 90 60 90 C36 90 20 80 20 60 Z" fill="var(--fur)"/>
+          <!-- forehead tabby mark shaped like π -->
+          <path d="M52 34 H68 M55.5 34 V42 M64.5 34 Q64.5 41 67.5 42" stroke="var(--tabby)" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+          <!-- cheek stripes -->
+          <path d="M21.5 55 H27 M21 60 H26 M98.5 55 H93 M99 60 H94" stroke="var(--tabby)" stroke-width="2.2" stroke-linecap="round"/>
+          <ellipse cx="60" cy="74" rx="11.5" ry="7.5" fill="var(--cream)"/>
+          <ellipse class="blush" cx="35" cy="73" rx="5.5" ry="3.2"/>
+          <ellipse class="blush" cx="85" cy="73" rx="5.5" ry="3.2"/>
+          <!-- whiskers drawn as = signs -->
+          <path d="M13 69.5 H24 M13 74.5 H24 M96 69.5 H107 M96 74.5 H107" stroke="var(--tabby)" stroke-width="1.6" stroke-linecap="round" opacity=".85"/>
+          <path d="M57.6 69.6 Q60 68.6 62.4 69.6 Q61.2 72 60 72.2 Q58.8 72 57.6 69.6 Z" fill="#e98a96"/>
+
+          <!-- ======= EYES ======= -->
+          <g class="part m-idle m-pout">
+            <g class="blink">
+              <ellipse cx="46" cy="64" rx="3.8" ry="4.6" fill="var(--line)"/>
+              <ellipse cx="74" cy="64" rx="3.8" ry="4.6" fill="var(--line)"/>
+              <circle cx="47.3" cy="62.3" r="1.3" fill="#fff"/>
+              <circle cx="75.3" cy="62.3" r="1.3" fill="#fff"/>
+            </g>
           </g>
           <g class="part m-happy">
-            <path class="glow-stroke" d="M43 56 Q48 48 53 56"/>
-            <path class="glow-stroke" d="M67 56 Q72 48 77 56"/>
+            <path class="ln" d="M41.5 66 Q46 59.5 50.5 66"/>
+            <path class="ln" d="M69.5 66 Q74 59.5 78.5 66"/>
           </g>
-          <g class="part m-angry">
-            <path class="glow-stroke face-glow" d="M41 43 L54 48"/>
-            <path class="glow-stroke face-glow" d="M79 43 L66 48"/>
-            <path class="face-fill glow-fill" d="M43 50 L53 53 L53 55 A5 4.5 0 0 1 43 55 Z"/>
-            <path class="face-fill glow-fill" d="M77 50 L67 53 L67 55 A5 4.5 0 0 0 77 55 Z"/>
+          <g class="part m-love" fill="#e2557f">
+            <path class="fx heartbeat" d="M46 68.5 C39.5 64 41 58 46 61.5 C51 58 52.5 64 46 68.5 Z"/>
+            <path class="fx heartbeat" d="M74 68.5 C67.5 64 69 58 74 61.5 C79 58 80.5 64 74 68.5 Z"/>
           </g>
           <g class="part m-smug">
-            <path class="glow-stroke" d="M42 46 L54 47"/>
-            <path class="glow-stroke" d="M66 44 Q72 39 78 43"/>
-            <path class="glow-stroke" d="M42 52 L54 52"/>
-            <path class="glow-stroke" d="M66 52 L78 52"/>
-            <path class="glow-fill" d="M43 52 A5 4.5 0 0 0 53 52 Z"/>
-            <path class="glow-fill" d="M67 52 A5 4.5 0 0 0 77 52 Z"/>
-          </g>
-          <g class="part m-shock">
-            <path class="glow-stroke" d="M42 44 Q48 40 54 44"/>
-            <path class="glow-stroke" d="M66 44 Q72 40 78 44"/>
-            <circle class="glow-stroke" cx="48" cy="53" r="5.5" style="stroke-width:2.5"/>
-            <circle class="glow-stroke" cx="72" cy="53" r="5.5" style="stroke-width:2.5"/>
-            <circle class="glow-fill" cx="48" cy="53" r="1.8"/>
-            <circle class="glow-fill" cx="72" cy="53" r="1.8"/>
+            <path d="M41.5 63 H50.5 A4.5 3.8 0 0 1 41.5 63 Z" fill="var(--line)"/>
+            <path d="M69.5 63 H78.5 A4.5 3.8 0 0 1 69.5 63 Z" fill="var(--line)"/>
+            <path class="ln" style="stroke-width:2" d="M41 63 H51 M69 63 H79"/>
+            <path class="ln" style="stroke-width:2" d="M70 56 Q74 53.5 78 55"/>
           </g>
           <g class="part m-bored">
-            <path class="glow-stroke" d="M43 54 L53 54"/>
-            <path class="glow-stroke" d="M67 54 L77 54"/>
-            <path class="glow-stroke" style="stroke-width:2" d="M43 50 Q48 48 53 50 M67 50 Q72 48 77 50"/>
+            <path d="M43 65 H49 A3 2.6 0 0 1 43 65 Z M71 65 H77 A3 2.6 0 0 1 71 65 Z" fill="var(--line)"/>
+            <path class="ln" style="stroke-width:2" d="M41.5 65 H50.5 M69.5 65 H78.5"/>
           </g>
-
-          <!-- MOUTHS -->
-          <path class="part m-idle glow-stroke" style="stroke-width:2.5" d="M54 64 Q57 67 60 64 Q63 67 66 64"/>
-          <path class="part m-happy" d="M52 62 Q60 73 68 62 Z" fill="var(--mascot-pink)" stroke="var(--mascot-glow)" stroke-width="2" stroke-linejoin="round"/>
+          <g class="part m-shock">
+            <circle cx="46" cy="64" r="5.2" fill="#fff" stroke="var(--line)" stroke-width="1.6"/>
+            <circle cx="74" cy="64" r="5.2" fill="#fff" stroke="var(--line)" stroke-width="1.6"/>
+            <circle cx="46" cy="64" r="1.8" fill="var(--line)"/>
+            <circle cx="74" cy="64" r="1.8" fill="var(--line)"/>
+          </g>
+          <g class="part m-shy">
+            <path class="ln" d="M42 63 Q46 67.5 50 63"/>
+            <path class="ln" d="M70 63 Q74 67.5 78 63"/>
+          </g>
           <g class="part m-angry">
-            <path class="glow-stroke face-glow" d="M53 68 Q60 61 67 68"/>
-            <path d="M56 65.5 L57.5 68.5 L59 65" fill="#fff"/>
+            <path d="M42 62 L50 65 L50 66 A4 4 0 0 1 42 66 Z" fill="var(--line)"/>
+            <path d="M78 62 L70 65 L70 66 A4 4 0 0 0 78 66 Z" fill="var(--line)"/>
           </g>
+          <g class="part m-rage">
+            <path class="ln" d="M42 60 L50 64 L42 68"/>
+            <path class="ln" d="M78 60 L70 64 L78 68"/>
+          </g>
+          <g class="part m-confused">
+            <path class="ln2 fx swirl" d="M46 64 a1.2 1.2 0 0 1 2.4 0 a2.4 2.4 0 0 1 -4.8 0 a3.6 3.6 0 0 1 7.2 0 a4.8 4.8 0 0 1 -9.6 0"/>
+            <path class="ln2 fx swirl" style="animation-direction:reverse" d="M74 64 a1.2 1.2 0 0 1 2.4 0 a2.4 2.4 0 0 1 -4.8 0 a3.6 3.6 0 0 1 7.2 0 a4.8 4.8 0 0 1 -9.6 0"/>
+          </g>
+          <!-- brows -->
+          <g class="part m-pout m-angry m-rage">
+            <path class="ln" style="stroke-width:2.4" d="M40 56 L50 59.5 M80 56 L70 59.5"/>
+          </g>
+
+          <!-- ======= MOUTHS ======= -->
+          <path class="part m-idle ln2" d="M60 72.2 V73.6 M55.5 73.6 Q57.75 76.4 60 73.6 Q62.25 76.4 64.5 73.6"/>
+          <g class="part m-happy">
+            <path class="mouth-fill" d="M55.5 74 H64.5 Q63.5 80.5 60 80.5 Q56.5 80.5 55.5 74 Z"/>
+            <path d="M57.3 78.3 Q60 76.4 62.7 78.3 Q61.5 80.5 60 80.5 Q58.5 80.5 57.3 78.3 Z" fill="#f08aa0"/>
+          </g>
+          <path class="part m-love mouth-fill" d="M56.5 74 H63.5 Q62.5 78.5 60 78.5 Q57.5 78.5 56.5 74 Z"/>
           <g class="part m-smug">
-            <path class="glow-stroke" style="stroke-width:2.5" d="M53 64 Q61 67 67 61"/>
-            <path d="M57 65 Q59.5 72 62 65.5" fill="var(--mascot-pink)"/>
+            <path class="ln2" d="M55 75.5 Q60 77 65 72.8"/>
+            <path d="M57.6 76.1 L58.5 78.3 L59.4 76.4 Z" fill="#fff"/>
           </g>
-          <ellipse class="part m-shock glow-stroke" style="stroke-width:2.5" cx="60" cy="66" rx="3.5" ry="4.5"/>
-          <path class="part m-bored glow-stroke" style="stroke-width:2.5" d="M55 66 L65 66"/>
-
-          <!-- cheeks -->
-          <ellipse cx="25" cy="68" rx="5" ry="3.5" fill="var(--mascot-pink)" opacity=".75"/>
-          <ellipse cx="95" cy="68" rx="5" ry="3.5" fill="var(--mascot-pink)" opacity=".75"/>
-          <g class="part m-angry" fill="#ef4444" opacity=".55">
-            <ellipse cx="25" cy="68" rx="7" ry="4.5"/>
-            <ellipse cx="95" cy="68" rx="7" ry="4.5"/>
+          <ellipse class="part m-shock mouth-fill" cx="60" cy="76.5" rx="2.4" ry="3"/>
+          <path class="part m-bored ln2" d="M57 75.5 Q58.5 74.8 60 75.5 Q61.5 76.2 63 75.5"/>
+          <path class="part m-shy ln2" d="M55.5 75 Q57 73.8 58.5 75 Q60 76.2 61.5 75 Q63 73.8 64.5 75"/>
+          <g class="part m-pout">
+            <path class="ln2" d="M57 76.5 Q60 73.6 63 76.5"/>
+            <ellipse cx="85" cy="73.5" rx="7" ry="4.6" fill="#f39ab0" opacity=".5"/>
           </g>
-
-          <!-- belly buttons -->
-          <g fill="#fff" stroke="var(--mascot-line)" stroke-width="1.5">
-            <rect x="35" y="82" width="12" height="9" rx="3"/>
-            <rect x="54" y="82" width="12" height="9" rx="3"/>
-            <rect x="73" y="82" width="12" height="9" rx="3" fill="#ec4899" stroke="#be185d"/>
-            <rect x="35" y="96" width="12" height="9" rx="3"/>
-            <rect x="54" y="96" width="12" height="9" rx="3"/>
-            <rect x="73" y="96" width="12" height="9" rx="3"/>
+          <g class="part m-angry">
+            <path class="mouth-fill" d="M54.5 77.5 Q60 71.5 65.5 77.5 Q60 79.6 54.5 77.5 Z"/>
+            <path d="M56.8 75.3 L57.8 77.4 L58.8 74.6 Z M63.2 75.3 L62.2 77.4 L61.2 74.6 Z" fill="#fff"/>
           </g>
+          <g class="part m-rage">
+            <path class="mouth-fill" d="M53 73.6 Q60 72.6 67 73.6 Q65 84 60 84 Q55 84 53 73.6 Z"/>
+            <path d="M56 81 Q60 78.4 64 81 Q62.4 84 60 84 Q57.6 84 56 81 Z" fill="#f08aa0"/>
+            <path d="M55 73.8 L56.2 76.6 L57.4 73.6 Z M65 73.8 L63.8 76.6 L62.6 73.6 Z" fill="#fff"/>
+          </g>
+          <path class="part m-confused ln2" d="M55 75 Q57 73 59 75 Q61 77 63 75 Q64 74 65 75"/>
+
+          <!-- face overlays -->
+          <g class="part m-shy" stroke="#e2557f" stroke-width="1.1" stroke-linecap="round">
+            <path d="M31.5 71 L30 75 M35 71 L33.5 75 M38.5 71 L37 75 M81.5 71 L80 75 M85 71 L83.5 75 M88.5 71 L87 75"/>
+          </g>
+          <g class="part m-shock" stroke="#8fb4e8" stroke-width="1.6" stroke-linecap="round" opacity=".8">
+            <path d="M48 44 V50 M54 45 V51 M66 45 V51 M72 44 V50"/>
+          </g>
+          <ellipse class="part m-rage" cx="60" cy="72" rx="34" ry="9" fill="#ff2a55" opacity=".14"/>
+          <path class="part m-bored fx snot" d="M63.5 72 a3.6 3.6 0 1 0 0.1 0" fill="#cfeaff" opacity=".9"/>
+
+          <!-- mitten paws holding a tiny calculator -->
+          <rect x="51" y="98.5" width="18" height="14.5" rx="3.2" fill="#f7a8c4"/>
+          <rect x="53.4" y="101" width="13.2" height="3.6" rx="1" fill="#6b3a4f"/>
+          <g fill="#fff">
+            <rect x="54" y="106" width="3" height="2.3" rx=".7"/><rect x="58.5" y="106" width="3" height="2.3" rx=".7"/><rect x="63" y="106" width="3" height="2.3" rx=".7" fill="#e2709a"/>
+            <rect x="54" y="109.5" width="3" height="2.3" rx=".7"/><rect x="58.5" y="109.5" width="3" height="2.3" rx=".7"/><rect x="63" y="109.5" width="3" height="2.3" rx=".7"/>
+          </g>
+          <ellipse cx="50.5" cy="106" rx="4.6" ry="4.1" fill="var(--fur)"/>
+          <ellipse cx="69.5" cy="106" rx="4.6" ry="4.1" fill="var(--fur)"/>
+          <path d="M49 103.8 V105.6 M52 103.8 V105.6 M68 103.8 V105.6 M71 103.8 V105.6" stroke="var(--fur-dark)" stroke-width="1" stroke-linecap="round"/>
         </g>
 
-        <!-- EXTRAS (outside body so they don't wobble with it) -->
-        <g class="part m-angry">
-          <path class="vein" d="M8 14 Q14 20 8 26 M20 14 Q14 20 20 26 M8 14 Q14 20 20 14 M8 26 Q14 20 20 26" stroke="#ef4444" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-        </g>
-        <g class="part m-happy" fill="#facc15">
-          <path class="sparkle" d="M10 22 L11.6 27.4 L17 29 L11.6 30.6 L10 36 L8.4 30.6 L3 29 L8.4 27.4 Z"/>
-          <path class="sparkle" style="animation-delay:.3s" d="M112 34 L113.2 38 L117 39 L113.2 40 L112 44 L110.8 40 L107 39 L110.8 38 Z"/>
-        </g>
-        <path class="part m-shock" d="M108 30 Q102 40 108 44 Q114 40 108 30 Z" fill="#7dd3fc"/>
-        <g class="part m-smug" fill="var(--mascot-pink)" font-size="11" font-weight="700" font-family="system-ui">
-          <text x="2" y="20">hmph</text>
-        </g>
-        <g class="part m-bored zzz" fill="var(--muted-foreground)" font-weight="700" font-family="system-ui">
-          <text x="104" y="22" font-size="12">z</text>
-          <text x="110" y="12" font-size="9">z</text>
+        <!-- ======= EXTRAS: math doodles floating around ======= -->
+        <g font-family="'Chalkboard SE','Comic Sans MS','Marker Felt',sans-serif" font-weight="700">
+          <g class="part m-pout m-angry m-rage">
+            <path class="fx vein" d="M8 14 Q14 20 8 26 M20 14 Q14 20 20 26 M8 14 Q14 20 20 14 M8 26 Q14 20 20 26" stroke="#e0566d" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+          </g>
+          <g class="part m-rage">
+            <path class="fx vein" style="animation-delay:.25s" d="M104 44 Q109 49 104 54 M114 44 Q109 49 114 54 M104 44 Q109 49 114 44 M104 54 Q109 49 114 54" stroke="#e0566d" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+          </g>
+          <g class="part m-angry m-rage" fill="#f1d2d9">
+            <circle class="fx steam" cx="22" cy="8" r="4"/>
+            <circle class="fx steam" style="animation-delay:.3s" cx="98" cy="7" r="4.5"/>
+            <circle class="fx steam" style="animation-delay:.6s" cx="106" cy="15" r="3"/>
+          </g>
+          <g class="part m-happy">
+            <text class="fx sparkle" x="4" y="34" font-size="15" fill="#e2709a">+</text>
+            <text class="fx sparkle" style="animation-delay:.3s" x="106" y="42" font-size="13" fill="#e0a45e">×</text>
+            <text class="fx sparkle" style="animation-delay:.55s" x="104" y="16" font-size="12" fill="#7bb08f">✓</text>
+          </g>
+          <g class="part m-love m-shy" fill="#e2557f">
+            <path class="fx heart" d="M108 30 C102 26 104 21 108 24 C112 21 114 26 108 30 Z"/>
+            <path class="fx heart" style="animation-delay:.8s" d="M12 48 C7 44.5 8.5 40.5 12 43 C15.5 40.5 17 44.5 12 48 Z"/>
+          </g>
+          <g class="part m-love">
+            <text class="fx sparkle" x="2" y="26" font-size="11" fill="#e2709a">&lt;3</text>
+          </g>
+          <g class="part m-shock m-shy m-confused">
+            <path class="fx drop" d="M108 46 Q102 56 108 60 Q114 56 108 46 Z" fill="#9fd3f5"/>
+          </g>
+          <text class="part m-shock" x="98" y="26" font-size="16" fill="#e0566d">!!</text>
+          <g class="part m-confused" fill="#a0577f">
+            <text class="fx zzz" x="102" y="26" font-size="18">?</text>
+            <text x="0" y="18" font-size="10" opacity=".8">x = ?</text>
+          </g>
+          <text class="part m-smug" x="0" y="16" font-size="10" fill="#e2709a">Q.E.D.</text>
+          <g class="part m-bored zzz" fill="#a0577f">
+            <text x="102" y="24" font-size="11">z</text>
+            <text x="108" y="13" font-size="9">z²</text>
+          </g>
         </g>
       </svg>
 
-      <p class="bubble" id="bubble">Hai~ aku Kalku 🐱🎀 Mau ngitung apa? Jangan yang aneh-aneh ya!</p>
+      <p class="bubble" id="bubble">Hai~ aku Kalku 🐱🎀 Mau ngitung apa? Jangan yang aneh-aneh ya, nya~</p>
     </div>
 
-    <div class="display">
+    <div class="display" id="display">
       <div class="expr" id="expr"></div>
       <div class="result" id="result">0</div>
     </div>
 
-    <div class="keys">
+    <div class="keys" id="keys">
       <button class="danger" data-action="clear">AC</button>
       <button class="op" data-action="back">⌫</button>
       <button class="op" data-value="%">%</button>
@@ -465,7 +645,7 @@
       <button class="op" data-value="+">+</button>
 
       <button class="wide" data-value="0">0</button>
-      <button data-value=".">.</button>
+      <button data-value=".">,</button>
       <button class="eq" data-action="equals">=</button>
     </div>
     <p class="hint">Bisa pakai keyboard: angka, + − * /, Enter, Backspace, Esc · Klik Kalku buat colek 👉</p>
@@ -478,11 +658,16 @@
 <script>
   const exprEl = document.getElementById('expr');
   const resultEl = document.getElementById('result');
+  const displayEl = document.getElementById('display');
   const bubble = document.getElementById('bubble');
   const mascot = document.getElementById('mascot');
+  const keysEl = document.getElementById('keys');
+  const soundBtn = document.getElementById('soundBtn');
 
-  const SYMBOL = { '*': '×', '/': '÷', '-': '−' };
+  const SYMBOL = { '*': '×', '/': '÷', '-': '−', '.': ',' };
   const OPS = '+-*/';
+  const MAX_DIGITS = 15;
+  const ANGER_MOOD = ['idle', 'pout', 'angry', 'rage'];
   let expr = '';
   let justEvaluated = false;
   let angerLevel = 0;
@@ -493,44 +678,179 @@
   const LINES = {
     happy: [
       'Nihh hasilnya~ bilang makasih dong 😚',
-      'Gampang kok, aku kan pinter 💅',
+      'Gampang kok, aku kan pinter 💅 nya~',
       'Tadaa~ ✨ kamu mah apa atuh tanpa aku',
       'Udah ya, jangan bilang siapa-siapa aku baik 😤💕',
+    ],
+    love: [
+      'Kyaa~ soalnya bagus! Aku suka 💕',
+      'Sugoii~ ngitung bareng kamu seru nya~ 😻',
+      'Nih~ dikerjain pake cinta 💖',
     ],
     smug: [
       'Yahh bocil~ gituan doang gatau? 🙄',
       'Hah? Serius nanya ini?? TK juga bisa kali 😏',
-      'Ya ampun… pake jari aja bisa kok, dek 🤭',
+      'Fufu~ pake jari aja bisa kok, dek 🤭',
       'Ihh malu-maluin, kalkulator mahal dipake buat ini 💅',
       'Mama kamu tau gak kamu gak bisa ini? 😏',
     ],
     sameNumber: [
-      'Ya itu-itu aja lah hasilnya, bego 🙄',
+      'Ya itu-itu aja lah hasilnya, baka 🙄',
       'Kamu ngetik angka doang terus pencet = ?? HAH 😑',
     ],
     angryTyping: [
-      ['Ihh panjang bangett 😤', 'Eh eh, mau ngapain sih panjang gitu?! 😠'],
-      ['UDAHAN DONG! Aku capek ngeliatnya 💢', 'Ihh nyebelin! Ini soal apa skripsi?! 😤'],
-      ['AAAAA STOPPP!! Kepalaku panas 🔥💢', 'Aku ngambek nih ya! Panjang banget sumpah 😾'],
+      ['Ehh angkanya gede amat… 😤', 'Hmph! Mau ngapain sih segede gitu?! 😠', 'Puu~ aku gak suka angka gendut 😤'],
+      ['UDAHAN DONG! Itu soal apa nomor rekening?! 💢', 'Baka! Angkanya kepanjangan tau! 😾', 'Ihh nyebelin! Ini soal apa skripsi?! 😤'],
+      ['AAAAA STOPPP!! Kepalaku panas 🔥💢', 'SHAAA!! Aku cakar nih ya!! 😾💢', 'Aku ngambek beneran! BAKA BAKA BAKA!! 💢'],
     ],
     angryResult: [
-      'Nih hasilnya! Lain kali jangan sepanjang itu ya, hmph! 😤',
-      'Huft… udah aku itungin. Jangan ulangin lagi! 💢',
+      'Nih hasilnya! Lain kali jangan segede itu ya, hmph! 😤',
+      'Huft… udah aku itungin. Jangan ulangin lagi, baka! 💢',
       'Capek tau gak?! Nih, puas?? 😾',
     ],
+    tooLong: ['Kebanyakan digit! Aku gak muat 😵', 'Stop! Layarku gak cukup, nya! 🙀'],
     div0: ['HEH! Gak bisa dibagi nol, mau ngerusak aku ya?! 🙀', 'Dibagi nol?? Kamu sakit ya?? 😱'],
-    syntax: ['Hmm? Rumusnya belum lengkap tuh, dasar ceroboh 🤨', 'Ini maksudnya apa sih… yang bener dong 😑'],
-    poke: ['Ih apaan sih colek-colek 😳', 'Jangan pegang-pegang! …yaudah sekali lagi boleh 👉👈', 'Hmph! Fokus ngitung sana 😤', 'Nyaa~ 😽'],
+    syntax: ['Hweh? Rumusnya belum lengkap tuh 🌀', 'Ini maksudnya apa sih… pusing aku @_@'],
     bored: ['Woy… jadi ngitung gak sih? 😪', 'Aku dianggurin… 🥱', 'Zzz… bangunin kalo ada soal ya'],
     clear: ['Bersih lagi~ ayo soal baru 🐾', 'Udah aku hapus. Jangan aneh-aneh lagi ya 😌'],
   };
+  const POKES = [
+    ['shy', 'Ih apaan sih colek-colek… 😳'],
+    ['shy', 'Jangan pegang-pegang! …yaudah sekali lagi boleh 👉👈'],
+    ['love', 'Nyaa~ 😽💕'],
+    ['smug', 'Hmph! Fokus ngitung sana, baka 😤'],
+    ['shock', 'Kyaa! Kaget tau!! 🙀'],
+  ];
 
-  // ---- mascot ----
-  function setMood(mood, text, holdMs = 4500) {
+  // ================= SOUND (synthesized, no files) =================
+  const Sfx = (() => {
+    let ctx, master, muted = false, last = {};
+    try { muted = localStorage.getItem('kalku-muted') === '1'; } catch {}
+
+    function ac() {
+      if (!ctx) {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        ctx = new C();
+        master = ctx.createGain();
+        master.gain.value = .6;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    const T = (t = 0) => ctx.currentTime + t;
+    function envelope(g, t0, a, peak, hold, rel) {
+      g.gain.setValueAtTime(.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + a);
+      g.gain.setValueAtTime(peak, t0 + a + hold);
+      g.gain.exponentialRampToValueAtTime(.0001, t0 + a + hold + rel);
+      return t0 + a + hold + rel;
+    }
+    // simple oscillator note, with optional pitch path [[freq, atTime], ...]
+    function tone({ f, path, t = 0, dur = .15, type = 'sine', vol = .25, a = .008, vib = 0, out = master }) {
+      const t0 = T(t), o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f, t0);
+      (path || []).forEach(([ff, tt]) => o.frequency.exponentialRampToValueAtTime(ff, t0 + tt));
+      if (vib) {
+        const l = ctx.createOscillator(), lg = ctx.createGain();
+        l.frequency.value = vib; lg.gain.value = f * .04;
+        l.connect(lg).connect(o.frequency); l.start(t0); l.stop(t0 + dur + .1);
+      }
+      const end = envelope(g, t0, a, vol, 0, dur);
+      o.connect(g).connect(out); o.start(t0); o.stop(end + .05);
+    }
+    function noise({ t = 0, dur = .2, vol = .2, type = 'bandpass', freq = 2000, q = 1, a = .01 }) {
+      const t0 = T(t), len = Math.ceil(ctx.sampleRate * (dur + a + .05));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = buf; fl.type = type; fl.frequency.value = freq; fl.Q.value = q;
+      const end = envelope(g, t0, a, vol, dur * .4, dur * .6);
+      s.connect(fl).connect(g).connect(master); s.start(t0); s.stop(end + .05);
+    }
+    // a little kitten "nyaa~": buzzy source swept through moving formants
+    function nya({ t = 0, pitch = 1, dur = .42, vol = .5 }) {
+      const t0 = T(t), p = 640 * pitch;
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(p * .8, t0);
+      o.frequency.exponentialRampToValueAtTime(p * 1.3, t0 + dur * .3);
+      o.frequency.exponentialRampToValueAtTime(p * .82, t0 + dur);
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = 7.5; lg.gain.value = p * .035;
+      l.connect(lg).connect(o.frequency);
+      const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.Q.value = 2.5;
+      f1.frequency.setValueAtTime(800, t0);
+      f1.frequency.exponentialRampToValueAtTime(2300 * Math.sqrt(pitch), t0 + dur * .3);
+      f1.frequency.exponentialRampToValueAtTime(1300, t0 + dur);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4500;
+      const g = ctx.createGain();
+      const end = envelope(g, t0, .05, vol, dur * .45, dur * .5);
+      o.connect(f1).connect(lp).connect(g).connect(master);
+      o.start(t0); l.start(t0); o.stop(end + .05); l.stop(end + .05);
+      // soft sine body under it
+      tone({ f: p * .8, path: [[p * 1.3, dur * .3], [p * .82, dur]], t, dur, vol: vol * .12, a: .05 });
+    }
+    function growl({ t = 0, dur = .5, vol = .22 }) {
+      const t0 = T(t), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), trem = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(120, t0); o.frequency.linearRampToValueAtTime(95, t0 + dur);
+      lp.type = 'lowpass'; lp.frequency.value = 700;
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = 28; lg.gain.value = .5; trem.gain.value = .5;
+      l.connect(lg).connect(trem.gain);
+      const end = envelope(g, t0, .04, vol, dur * .5, dur * .5);
+      o.connect(lp).connect(trem).connect(g).connect(master);
+      o.start(t0); l.start(t0); o.stop(end + .05); l.stop(end + .05);
+    }
+    const chime = (notes, t = 0, step = .07, vol = .12) =>
+      notes.forEach((f, i) => tone({ f, t: t + i * step, dur: .35, type: 'triangle', vol }));
+
+    const SOUNDS = {
+      happy() { chime([1047, 1319, 1568, 2093]); nya({ t: .12, pitch: 1.35, dur: .38, vol: .4 }); },
+      love() { tone({ f: 650, path: [[1700, .22]], dur: .28, vol: .2, type: 'sine' }); chime([2093, 2637, 3136], .22, .06, .09); nya({ t: .4, pitch: 1.5, dur: .45, vol: .32 }); },
+      smug() { noise({ freq: 1800, q: 1.5, dur: .07, vol: .3 }); noise({ t: .15, freq: 1900, q: 1.5, dur: .07, vol: .3 }); tone({ f: 620, path: [[480, .3]], t: .32, dur: .3, type: 'triangle', vol: .14, vib: 6 }); },
+      shock() { tone({ f: 1500, t: 0, dur: .05, type: 'square', vol: .06 }); tone({ f: 300, path: [[1900, .07], [650, .35]], t: .02, dur: .38, vol: .26, vib: 14 }); },
+      bored() { tone({ f: 540, path: [[620, .15], [230, .9]], dur: .95, type: 'triangle', vol: .16, a: .08, vib: 5 }); },
+      shy() { tone({ f: 1250, dur: .07, vol: .16 }); tone({ f: 1850, t: .09, dur: .12, vol: .16 }); nya({ t: .24, pitch: 1.55, dur: .32, vol: .22 }); },
+      pout() { tone({ f: 340, path: [[250, .35]], dur: .38, vol: .26, vib: 9 }); tone({ f: 700, path: [[220, .06]], t: .4, dur: .07, vol: .2 }); },
+      angry() { growl({ dur: .45 }); nya({ t: .3, pitch: .85, dur: .28, vol: .45 }); },
+      rage() { noise({ type: 'highpass', freq: 2800, q: .7, dur: .55, vol: .28, a: .02 }); growl({ t: .1, dur: .5, vol: .2 }); nya({ t: .55, pitch: .8, dur: .26, vol: .5 }); },
+      confused() { tone({ f: 380, path: [[340, .1], [640, .34]], dur: .36, type: 'triangle', vol: .2, vib: 7 }); tone({ f: 950, t: .42, dur: .08, vol: .12 }); },
+      idle() { nya({ pitch: 1.2, dur: .35, vol: .3 }); },
+      tap() { tone({ f: 1500, path: [[1100, .03]], dur: .035, vol: .045 }); },
+      nudge() { tone({ f: 220, dur: .09, type: 'square', vol: .06 }); },
+    };
+
+    function play(name) {
+      if (muted || !SOUNDS[name] || !ac()) return;
+      const now = performance.now();
+      if (name !== 'tap' && now - (last[name] || 0) < 500) return;
+      last[name] = now;
+      try { SOUNDS[name](); } catch {}
+    }
+    function toggle() {
+      muted = !muted;
+      try { localStorage.setItem('kalku-muted', muted ? '1' : '0'); } catch {}
+      if (!muted) { ac(); play('idle'); }
+      return muted;
+    }
+    return { play, toggle, unlock: ac, get muted() { return muted; } };
+  })();
+
+  function paintSoundBtn() { soundBtn.textContent = Sfx.muted ? '🔇' : '🔊'; }
+  paintSoundBtn();
+  soundBtn.addEventListener('click', () => { Sfx.toggle(); paintSoundBtn(); });
+  // iOS only allows audio after a touch: wake the audio engine on the first one.
+  document.addEventListener('pointerdown', () => { if (!Sfx.muted) Sfx.unlock(); }, { once: true });
+
+  // ================= mascot =================
+  function setMood(mood, text, holdMs = 4500, sound = true) {
     mascot.dataset.mood = 'idle';
     void mascot.getBoundingClientRect(); // restart animations
     mascot.dataset.mood = mood;
-    if (text) say(text, mood === 'angry');
+    if (text) say(text, ['pout', 'angry', 'rage'].includes(mood));
+    if (sound) Sfx.play(mood);
     clearTimeout(moodTimer);
     if (holdMs) moodTimer = setTimeout(() => { mascot.dataset.mood = 'idle'; bubble.classList.remove('angry'); }, holdMs);
     resetBored();
@@ -549,16 +869,22 @@
     boredTimer = setTimeout(() => setMood('bored', pick(LINES.bored), 0), 25000);
   }
 
-  // ---- detection ----
+  // ================= detection =================
   function countOps(s) {
     return (s.replace(/^-/, '').match(/[+\-*/]/g) || []).length;
   }
 
+  // 0 calm · 1 pout · 2 angry · 3 rage. Big numbers count, not just long expressions:
+  // "748738+874384" is already a weird question.
   function lengthLevel(s) {
     const ops = countOps(s);
-    if (s.length >= 45 || ops >= 12) return 3;
-    if (s.length >= 32 || ops >= 8) return 2;
-    if (s.length >= 20 || ops >= 5) return 1;
+    const digits = (s.match(/\d+(?:\.\d*)?/g) || []).map(n => n.replace('.', '').length);
+    const maxD = Math.max(0, ...digits);
+    const atLeast = d => digits.filter(n => n >= d).length;
+    const len = s.length;
+    if (len >= 24 || ops >= 8 || maxD >= 12 || atLeast(8) >= 2) return 3;
+    if (len >= 16 || ops >= 5 || maxD >= 9 || atLeast(5) >= 2) return 2;
+    if (len >= 10 || ops >= 3 || (ops >= 1 && maxD >= 5)) return 1;
     return 0;
   }
 
@@ -572,13 +898,28 @@
     return (smallInts && op !== '/') || identity || tens || (op === '/' && a === b && a !== 0);
   }
 
-  // ---- calculator ----
+  // ================= display (iPhone-style auto-shrink) =================
+  function fit(el, minPx) {
+    el.style.fontSize = '';
+    const max = parseFloat(getComputedStyle(el).fontSize);
+    const avail = el.clientWidth;
+    if (el.scrollWidth > avail && avail > 0) {
+      let size = Math.max(minPx, Math.floor(max * avail / el.scrollWidth));
+      el.style.fontSize = size + 'px';
+      while (el.scrollWidth > avail && size > minPx) el.style.fontSize = --size + 'px';
+    }
+    el.scrollLeft = el.scrollWidth; // if it still doesn't fit, show the newest part
+  }
+  function fitDisplay() { fit(resultEl, 26); fit(exprEl, 13); }
+
+  // ================= calculator =================
   function render() {
     exprEl.textContent = pretty(expr);
     if (!justEvaluated) resultEl.textContent = preview() ?? (expr ? resultEl.textContent : '0');
+    fitDisplay();
   }
 
-  const pretty = s => s.replace(/[*/-]/g, c => SYMBOL[c]);
+  const pretty = s => s.replace(/[*/.]|-(?<!e-)/g, c => SYMBOL[c]);
 
   function preview() {
     try {
@@ -588,12 +929,17 @@
   }
 
   function format(n) {
+    if (n === 0) return '0';
+    const abs = Math.abs(n);
+    if (abs >= 1e15 || abs < 1e-9) {
+      return n.toExponential(8).replace(/\.?0+e/, 'e').replace('e+', 'e').replace('.', ',');
+    }
     return parseFloat(n.toPrecision(12)).toLocaleString('id-ID', { maximumFractionDigits: 10 });
   }
 
   // Small recursive-descent parser: no eval().
   function evaluate(src) {
-    const tokens = src.match(/\d*\.?\d+|\d+\.|[+\-*/%]/g) || [];
+    const tokens = src.match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[+\-*/%]/g) || [];
     let i = 0;
     const peek = () => tokens[i];
     const next = () => tokens[i++];
@@ -631,27 +977,37 @@
 
   function checkLength() {
     const lvl = lengthLevel(expr);
-    if (lvl > angerLevel) setMood('angry', pick(LINES.angryTyping[lvl - 1]), 0);
-    else if (lvl === 0 && angerLevel > 0) setMood('idle', 'Nah gitu dong, pendekin 😌', 2500);
+    if (lvl > angerLevel) setMood(ANGER_MOOD[lvl], pick(LINES.angryTyping[lvl - 1]), 0);
+    else if (lvl === 0 && angerLevel > 0) setMood('idle', 'Nah gitu dong, kecilin 😌', 2500, false);
+    else if (lvl < angerLevel) mascot.dataset.mood = ANGER_MOOD[lvl]; // calming down quietly
     angerLevel = lvl;
   }
 
+  function nudge(line) {
+    displayEl.classList.remove('nudge');
+    void displayEl.offsetWidth;
+    displayEl.classList.add('nudge');
+    Sfx.play('nudge');
+    if (line) say(line, true);
+  }
+
   function input(v) {
-    const last = expr.slice(-1);
     if (justEvaluated) {
       // continue from result if an operator is pressed, otherwise start fresh
       expr = OPS.includes(v) || v === '%' ? expr : '';
       justEvaluated = false;
       angerLevel = 0;
     }
+    const last = expr.slice(-1);
     if (OPS.includes(v) && OPS.includes(last) && !(v === '-' && last !== '-')) {
       expr = expr.slice(0, -1);
     }
+    const currentNum = expr.split(/[+\-*/%]/).pop();
     if (v === '.') {
-      const currentNum = expr.split(/[+\-*/%]/).pop();
       if (currentNum.includes('.')) return;
       if (currentNum === '') v = '0.';
     }
+    if (/\d/.test(v) && currentNum.replace('.', '').length >= MAX_DIGITS) { nudge(pick(LINES.tooLong)); return; }
     expr += v;
     render();
     checkLength();
@@ -668,25 +1024,19 @@
       resultEl.textContent = format(v);
       expr = String(parseFloat(v.toPrecision(12)));
       justEvaluated = true;
+      fitDisplay();
 
-      const kind = angerLevel > 0 ? 'long'
-        : /^-?\d+(\.\d+)?$/.test(src) ? 'sameNumber'
-        : isTrivial(src) ? 'trivial'
-        : 'normal';
+      const lvl = Math.max(angerLevel, lengthLevel(src));
       angerLevel = 0;
-      calcEvent(kind);
+      if (lvl > 0) setMood(ANGER_MOOD[lvl], pick(LINES.angryResult));
+      else if (/^-?\d+(\.\d+)?$/.test(src)) setMood('smug', pick(LINES.sameNumber));
+      else if (isTrivial(src)) setMood('smug', pick(LINES.smug));
+      else if (Math.random() < .35) setMood('love', pick(LINES.love));
+      else setMood('happy', pick(LINES.happy));
     } catch (e) {
-      calcEvent(e.message === 'div0' ? 'div0' : 'syntax');
+      if (e.message === 'div0') setMood('shock', pick(LINES.div0));
+      else setMood('confused', pick(LINES.syntax));
     }
-  }
-
-  const CANNED = {
-    long: ['angry', 'angryResult'], sameNumber: ['smug', 'sameNumber'], trivial: ['smug', 'smug'],
-    normal: ['happy', 'happy'], div0: ['shock', 'div0'], syntax: ['shock', 'syntax'],
-  };
-  function calcEvent(kind) {
-    const [mood, lines] = CANNED[kind];
-    setMood(mood, pick(LINES[lines]));
   }
 
   function clearAll() {
@@ -695,7 +1045,7 @@
     angerLevel = 0;
     resultEl.textContent = '0';
     render();
-    setMood('idle', pick(LINES.clear), 0);
+    setMood('idle', pick(LINES.clear), 0, false);
   }
 
   function back() {
@@ -707,26 +1057,58 @@
     resetBored();
   }
 
-  document.querySelector('.keys').addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
+  function press(b) {
     if (b.dataset.value) input(b.dataset.value);
     else if (b.dataset.action === 'equals') equals();
     else if (b.dataset.action === 'clear') clearAll();
     else if (b.dataset.action === 'back') back();
+  }
+
+  // ---- forgiving touch: a tap anywhere on the keypad (gaps included) hits the nearest key ----
+  const keyButtons = [...keysEl.querySelectorAll('button')];
+  function nearestKey(x, y) {
+    let best = null, bestD = Infinity;
+    for (const b of keyButtons) {
+      const r = b.getBoundingClientRect();
+      const dx = Math.max(r.left - x, 0, x - r.right);
+      const dy = Math.max(r.top - y, 0, y - r.bottom);
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    return best;
+  }
+  keysEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); // no focus ring, no text selection, no zoom
+    const b = nearestKey(e.clientX, e.clientY);
+    if (!b) return;
+    b.classList.add('pressed');
+    setTimeout(() => b.classList.remove('pressed'), 120);
+    Sfx.play('tap');
+    press(b);
+  });
+  // keyboard activation of a focused button (Tab + Space)
+  keysEl.addEventListener('click', e => {
+    if (e.detail !== 0) return;
+    const b = e.target.closest('button');
+    if (b) press(b);
   });
 
   mascot.addEventListener('click', () => {
-    setMood(pick(['shock', 'smug', 'happy']), pick(LINES.poke), 2500);
+    const [mood, line] = pick(POKES);
+    setMood(mood, line, 2500);
   });
 
   document.addEventListener('keydown', e => {
-    const k = e.key;
+    const k = e.key === ',' ? '.' : e.key;
     if (/^[0-9.+\-*/%]$/.test(k)) input(k);
     else if (k === 'Enter' || k === '=') { e.preventDefault(); equals(); }
     else if (k === 'Backspace') back();
     else if (k === 'Escape') clearAll();
   });
+
+  // stop pinch-zoom on iOS Safari (it ignores user-scalable=no)
+  document.addEventListener('gesturestart', e => e.preventDefault());
 
   resetBored();
 
@@ -742,11 +1124,14 @@
   const phoneWrap = document.getElementById('phoneWrap');
   const phone = document.getElementById('phone');
   function fitPhone() {
-    if (innerWidth <= 500) { phone.style.transform = ''; phoneWrap.style.width = phoneWrap.style.height = ''; return; }
-    const s = Math.min(1, (innerHeight - 32) / 852, (innerWidth - 32) / 393);
-    phone.style.transform = `scale(${s})`;
-    phoneWrap.style.width = `${393 * s}px`;
-    phoneWrap.style.height = `${852 * s}px`;
+    if (innerWidth <= 500) { phone.style.transform = ''; phoneWrap.style.width = phoneWrap.style.height = ''; }
+    else {
+      const s = Math.min(1, (innerHeight - 32) / 852, (innerWidth - 32) / 393);
+      phone.style.transform = `scale(${s})`;
+      phoneWrap.style.width = `${393 * s}px`;
+      phoneWrap.style.height = `${852 * s}px`;
+    }
+    fitDisplay();
   }
   fitPhone();
   addEventListener('resize', fitPhone);
