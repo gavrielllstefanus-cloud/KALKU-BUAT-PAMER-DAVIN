@@ -880,7 +880,10 @@
 
   function resetBored() {
     clearTimeout(boredTimer);
-    boredTimer = setTimeout(() => setMood('bored', pick(LINES.bored), 0), 25000);
+    boredTimer = setTimeout(() => {
+      setMood('bored', pick(LINES.bored), 0, !document.hidden);
+      clearTimeout(boredTimer); // get bored once, not every 25s forever
+    }, 25000);
   }
 
   // ================= detection =================
