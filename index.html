@@ -736,9 +736,25 @@
         master.gain.value = .6;
         master.connect(ctx.destination);
       }
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
       return ctx;
     }
+    // Phones only allow audio to start inside a real "user activation" event
+    // (finger lifted / click / key), not on touch-down. Keep trying on each one
+    // until the engine is actually running, then stop listening.
+    const UNLOCK_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'];
+    function unlock() {
+      if (muted || !ac()) return;
+      try { // play one silent sample: older iOS needs this to fully wake up
+        const s = ctx.createBufferSource();
+        s.buffer = ctx.createBuffer(1, 1, 22050);
+        s.connect(ctx.destination); s.start(0);
+      } catch {}
+      if (ctx.state === 'running') UNLOCK_EVENTS.forEach(ev => document.removeEventListener(ev, unlock, true));
+    }
+    UNLOCK_EVENTS.forEach(ev => document.addEventListener(ev, unlock, true));
+    // iPhone: play even when the ring/silent switch is on silent (iOS 17+).
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     const T = (t = 0) => ctx.currentTime + t;
     function envelope(g, t0, a, peak, hold, rel) {
       g.gain.setValueAtTime(.0001, t0);
@@ -835,14 +851,12 @@
       if (!muted) { ac(); play('idle'); }
       return muted;
     }
-    return { play, toggle, unlock: ac, get muted() { return muted; } };
+    return { play, toggle, get muted() { return muted; } };
   })();
 
   function paintSoundBtn() { soundBtn.textContent = Sfx.muted ? '🔇' : '🔊'; }
   paintSoundBtn();
   soundBtn.addEventListener('click', () => { Sfx.toggle(); paintSoundBtn(); });
-  // iOS only allows audio after a touch: wake the audio engine on the first one.
-  document.addEventListener('pointerdown', () => { if (!Sfx.muted) Sfx.unlock(); }, { once: true });
 
   // ================= mascot =================
   function setMood(mood, text, holdMs = 4500, sound = true) {
